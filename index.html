@@ -95,6 +95,14 @@ main{flex:1;padding:36px 40px 80px;max-width:1040px}
 .copybox{display:flex;gap:8px;margin-top:10px}
 .copybox input{font-size:13px;color:var(--ink2)}
 .note{font-size:13px;color:var(--ink2);background:#f9fafb;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px}
+.switch{position:relative;width:38px;height:22px;flex:none;cursor:pointer}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch i{position:absolute;inset:0;background:#e5e7eb;border-radius:999px;transition:.2s}
+.switch i:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.15);transition:.2s}
+.switch input:checked+i{background:var(--acc)}
+.switch input:checked+i:after{transform:translateX(16px)}
+.dmtext{font-size:14px;color:var(--ink);white-space:pre-wrap;word-break:break-word;margin-top:4px}
+.bubble{background:#f3f4f6;border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:14px;white-space:pre-wrap;word-break:break-word;margin-top:8px}
 /* modal */
 .veil{position:fixed;inset:0;background:rgba(17,24,39,.35);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
 .modal{background:#fff;border-radius:16px;width:100%;max-width:480px;max-height:92vh;overflow:auto;padding:26px}
@@ -229,10 +237,11 @@ const icons = {
   week: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   upload: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
   pages: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>',
+  dm: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>',
   team: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.5 3.6 5.2"/></svg>',
 };
 function drawNav() {
-  const items = [["week", "Week"], ["upload", "Upload"], ["pages", "Pages"]];
+  const items = [["week", "Week"], ["upload", "Upload"], ["pages", "Pages"], ["dm", "Auto DMs"]];
   if (state.me.role === "owner") items.push(["team", "Team"]);
   $("#nav").innerHTML = items.map(([k, n]) => `<a data-v="${k}">${icons[k]}${n}</a>`).join("");
   $("#tabbar").innerHTML = items.map(([k, n]) => `<a data-v="${k}">${icons[k]}${n}</a>`).join("");
@@ -242,7 +251,7 @@ function go(v) {
   if (v === "upload") return openEditor();
   state.view = v;
   document.querySelectorAll("[data-v]").forEach((a) => a.classList.toggle("on", a.dataset.v === v));
-  ({ week: drawWeek, pages: drawPages, team: drawTeam }[v] || drawWeek)();
+  ({ week: drawWeek, pages: drawPages, dm: drawDm, team: drawTeam }[v] || drawWeek)();
 }
 
 /* ---------- week ---------- */
@@ -460,6 +469,88 @@ async function drawPages() {
     const label = $("#cLabel").value.trim(); if (!label) return toast("Add a page name first.");
     try { const { url } = await api("connect-url", { method: "POST", body: { label } }); window.open(url, "_blank", "noopener") || (location.href = url); toast("Finish in the Facebook tab, then come back and refresh."); }
     catch (e) { toast(e.message); }
+  };
+}
+
+/* ---------- auto DMs ---------- */
+const ago = (d) => { const m = Math.round((Date.now() - new Date(d)) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : new Date(d).toLocaleDateString(); };
+async function drawDm() {
+  const v = $("#view"), owner = state.me.role === "owner";
+  v.innerHTML = `<div class="head"><div><h1>Auto DMs</h1><div class="muted">When someone comments a keyword, they get your message in their DMs, once per post.</div></div>
+    ${owner ? '<button class="btn primary" id="dmNew">New rule</button>' : ""}</div>
+    <div class="card list" id="dmRules"><div class="empty-state">Loading…</div></div>
+    <h2 style="margin-top:32px">Sent recently</h2>
+    <div class="card list" id="dmLog"><div class="empty-state">Loading…</div></div>
+    <div class="note">Replies go out within about 5 minutes of the comment. Instagram allows one DM per comment, within 7 days, and only to new comments made after a rule is turned on.</div>`;
+  if (owner) $("#dmNew").onclick = () => openDmRule();
+  loadDm();
+}
+async function loadDm() {
+  const owner = state.me.role === "owner";
+  try {
+    const { rules } = await api("dm-rules");
+    $("#dmRules").innerHTML = rules.length ? rules.map((r) => `<div class="item" style="align-items:flex-start"><div class="grow">
+        <div>“${esc(r.keyword)}” <span class="faint">on @${esc(r.username || r.label)} · ${r.post_id ? "post: " + esc(r.post_title || "one post") + (r.post_status && r.post_status !== "published" ? " (not posted yet)" : "") : "all recent posts"}</span></div>
+        <div class="dmtext">${esc(r.dm_text)}${r.link_url ? "\n" + esc(r.link_url) : ""}</div>
+        <div class="faint" style="margin-top:6px">${r.sent} sent${r.last_checked_at ? " · checked " + ago(r.last_checked_at) : ""}</div>
+        ${r.last_error ? `<div class="faint" style="color:var(--bad)">${esc(r.last_error)}</div>` : ""}
+      </div>${owner ? `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px">
+        <label class="switch" title="${r.active ? "On" : "Off"}"><input type="checkbox" data-on="${r.id}" ${r.active ? "checked" : ""}><i></i></label>
+        <div style="display:flex;gap:6px"><button class="btn small" data-ed="${r.id}">Edit</button><button class="btn small danger" data-del="${r.id}">Delete</button></div></div>`
+        : `<span class="pill ${r.active ? "p-published" : "p-draft"}">${r.active ? "On" : "Off"}</span>`}</div>`).join("")
+      : `<div class="empty-state">No rules yet.${owner ? " Tap New rule to add a keyword and the message it sends." : ""}</div>`;
+    $("#dmRules").querySelectorAll("[data-on]").forEach((c) => (c.onchange = async () => {
+      try { await api(`dm-rules/${c.dataset.on}`, { method: "PATCH", body: { active: c.checked } }); toast(c.checked ? "Rule on" : "Rule off"); loadDm(); }
+      catch (e) { c.checked = !c.checked; toast(e.message); }
+    }));
+    $("#dmRules").querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => openDmRule(rules.find((r) => r.id === b.dataset.ed))));
+    $("#dmRules").querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
+      if (!confirm("Delete this rule? DMs already sent stay in the log.")) return;
+      try { await api(`dm-rules/${b.dataset.del}`, { method: "DELETE" }); toast("Deleted"); loadDm(); } catch (e) { toast(e.message); }
+    }));
+  } catch (e) { $("#dmRules").innerHTML = `<div class="empty-state">${esc(e.message)}</div>`; }
+  try {
+    const { log } = await api("dm-log");
+    const label = { sent: ["Sent", "p-published"], failed: ["Didn't send", "p-failed"], skipped: ["Skipped", "p-draft"] };
+    $("#dmLog").innerHTML = log.length ? log.map((l) => `<div class="item"><div class="grow"><div>${l.commenter_username ? "@" + esc(l.commenter_username) : "Someone"} <span class="faint">commented “${esc(l.keyword || "keyword")}” on @${esc(l.username || l.label)}</span></div>
+        <div class="faint">${ago(l.created_at)}${l.error ? " · " + esc(l.error) : ""}</div></div>
+        <span class="pill ${label[l.status][1]}">${label[l.status][0]}</span></div>`).join("")
+      : '<div class="empty-state">No DMs sent yet.</div>';
+  } catch (e) { $("#dmLog").innerHTML = `<div class="empty-state">${esc(e.message)}</div>`; }
+}
+function openDmRule(r) {
+  const active = state.pages.filter((p) => p.status === "active");
+  if (!r && !active.length) { toast("Connect a page first, on the Pages screen."); return go("pages"); }
+  const m = modal(`<h2>${r ? "Edit rule" : "New auto DM rule"}</h2>
+    ${r ? `<div class="faint">@${esc(r.username || r.label)} · ${r.post_id ? esc(r.post_title || "one post") : "all recent posts"}</div>` : `
+    <label>Page</label><select id="dPage">${active.map((p) => `<option value="${p.id}">@${esc(p.username || p.label)}</option>`).join("")}</select>
+    <label>Which posts</label><select id="dPost"><option value="">All posts from the last 7 days</option></select>`}
+    <label>Keyword people comment</label><input id="dKey" maxlength="40" placeholder="e.g. GUIDE" value="${esc(r?.keyword || "")}">
+    <div class="faint" style="margin-top:4px">Matches the word anywhere in the comment, in any case.</div>
+    <label>Message they get</label><textarea id="dText" rows="4" maxlength="900" placeholder="Here's the guide you asked for. Enjoy!">${esc(r?.dm_text || "")}</textarea>
+    <label>Link (optional)</label><input id="dLink" maxlength="500" placeholder="https://" value="${esc(r?.link_url || "")}">
+    <label>Preview</label><div class="bubble" id="dPrev"></div>
+    <div class="err" id="dErr"></div>
+    <div class="acts"><button class="btn" data-close>Cancel</button><div class="r"><button class="btn primary" id="dSave">${r ? "Save" : "Turn on"}</button></div></div>`);
+  const prev = () => { const t = $("#dText", m).value.trim(), l = $("#dLink", m).value.trim(); $("#dPrev", m).textContent = (t || "Your message") + (l ? "\n\n" + l : ""); };
+  ["#dText", "#dLink"].forEach((s) => ($(s, m).oninput = prev)); prev();
+  const loadPosts = async () => {
+    const sel = $("#dPost", m); sel.innerHTML = '<option value="">All posts from the last 7 days</option>';
+    try {
+      const { posts } = await api("dm-posts?account_id=" + encodeURIComponent($("#dPage", m).value));
+      sel.insertAdjacentHTML("beforeend", posts.map((p) => `<option value="${p.id}">${esc(p.title)} · ${new Date(p.scheduled_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}${p.status === "published" ? "" : " (not posted yet)"}</option>`).join(""));
+    } catch (_) {}
+  };
+  if (!r) { $("#dPage", m).onchange = loadPosts; loadPosts(); }
+  $("#dSave", m).onclick = async () => {
+    const body = { keyword: $("#dKey", m).value.trim(), dm_text: $("#dText", m).value.trim(), link_url: $("#dLink", m).value.trim() };
+    if (!body.keyword || !body.dm_text) { $("#dErr", m).textContent = "Add a keyword and a message."; return; }
+    $("#dSave", m).disabled = true; $("#dErr", m).textContent = "";
+    try {
+      if (r) await api(`dm-rules/${r.id}`, { method: "PATCH", body });
+      else await api("dm-rules", { method: "POST", body: { ...body, account_id: $("#dPage", m).value, post_id: $("#dPost", m).value || null } });
+      m.remove(); toast(r ? "Saved" : "Rule is on"); loadDm();
+    } catch (e) { $("#dErr", m).textContent = e.message; $("#dSave", m).disabled = false; }
   };
 }
 
