@@ -6,10 +6,12 @@
 <title>Reel Scheduler</title>
 <meta name="theme-color" content="#f7f8fa">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Reels">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Scheduler">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
@@ -71,6 +73,16 @@ main{flex:1;padding:36px 40px 80px;max-width:1040px}
 .p-publishing{color:var(--ok);background:var(--ok-b)}
 .p-published{color:var(--done);background:var(--done-b)}
 .p-failed{color:var(--bad);background:var(--bad-b)}
+.p-needs_you{color:var(--wait);background:var(--wait-b);font-weight:500}
+.tag{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:1px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;border-radius:8px;padding:8px 0;cursor:pointer;color:var(--ink2)}
+.seg button.on{background:var(--acc-t);color:var(--acc)}
+.check{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;color:var(--ink2);cursor:pointer}
+.check input{width:auto;margin-top:3px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.gallery img,.gallery video{width:100%;border-radius:8px;background:#000;display:block}
+.gallery a{font-size:12px;color:var(--ink2);display:block;margin-top:4px}
 .empty-state{padding:40px 18px;text-align:center;color:var(--ink2)}
 .list .item{display:flex;align-items:center;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}
 .list .item:first-child{border-top:0}
@@ -153,7 +165,9 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const fmtDay = (d) => d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
 const fmtTime = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const toLocalInput = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
-const statusText = { draft: "Waiting for approval", approved: "Approved", publishing: "Posting now", published: "Posted", failed: "Didn't post" };
+const statusText = { draft: "Waiting for approval", approved: "Approved", publishing: "Posting now", published: "Posted", failed: "Didn't post", needs_you: "Post by hand now" };
+const typeName = { reel: "Reel", feed: "Post", story: "Story" };
+const EDITABLE = ["draft", "approved", "failed"];
 
 function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); }
 
@@ -235,9 +249,9 @@ function go(v) {
 async function drawWeek() {
   const v = $("#view"), ws = state.weekStart, we = addDays(ws, 7);
   const owner = state.me.role === "owner";
-  v.innerHTML = `<div class="head"><div><div class="faint">${ws.toLocaleDateString(undefined, { day: "numeric", month: "short" })} to ${addDays(ws, 6).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</div><h1>This week's reels</h1></div>
+  v.innerHTML = `<div class="head"><div><div class="faint">${ws.toLocaleDateString(undefined, { day: "numeric", month: "short" })} to ${addDays(ws, 6).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</div><h1>This week's plan</h1></div>
     <div class="weeknav"><button class="btn small" id="prev">‹</button><button class="btn small" id="today">Today</button><button class="btn small" id="next">›</button>
-    <button class="btn" id="add">Upload reel</button>${owner ? '<button class="btn primary" id="approveAll">Approve week</button>' : ""}</div></div>
+    <button class="btn" id="add">New post</button>${owner ? '<button class="btn primary" id="approveAll">Approve week</button>' : ""}</div></div>
     <div class="stats" id="stats"></div><div class="card" id="list"><div class="empty-state">Loading…</div></div>`;
   $("#prev").onclick = () => { state.weekStart = addDays(ws, -7); drawWeek(); };
   $("#next").onclick = () => { state.weekStart = addDays(ws, 7); drawWeek(); };
@@ -249,43 +263,66 @@ async function drawWeek() {
   } catch (err) { $("#list").innerHTML = `<div class="empty-state">${esc(err.message)}</div>`; return; }
   const P = state.posts;
   const waiting = P.filter((p) => p.status === "draft"), ready = waiting.filter((p) => p.has_video);
-  $("#stats").innerHTML = `<div class="stat"><b>${P.length}</b><span>Reels this week</span></div>
+  $("#stats").innerHTML = `<div class="stat"><b>${P.length}</b><span>Planned this week</span></div>
     <div class="stat"><b>${waiting.length}</b><span>Waiting for approval</span></div>
     <div class="stat"><b>${P.filter((p) => p.status === "published").length}</b><span>Posted</span></div>`;
   if (owner) {
     const b = $("#approveAll"); b.disabled = !ready.length;
     b.textContent = ready.length ? `Approve week (${ready.length})` : "Approve week";
     b.onclick = async () => {
-      if (!confirm(`Approve ${ready.length} reel${ready.length > 1 ? "s" : ""}? Each one posts on Instagram at its set time.`)) return;
+      if (!confirm(`Approve ${ready.length} item${ready.length > 1 ? "s" : ""}? Each one posts on Instagram at its set time. Stories marked "post by hand" wait for you instead.`)) return;
       try { const r = await api("approve", { method: "POST", body: { ids: ready.map((p) => p.id) } }); toast(`${r.approved} approved`); drawWeek(); }
       catch (err) { toast(err.message); }
     };
   }
-  if (!P.length) { $("#list").innerHTML = `<div class="empty-state">No reels planned this week.<br><button class="btn" style="margin-top:14px" onclick="document.getElementById('add').click()">Upload a reel</button></div>`; return; }
+  if (!P.length) { $("#list").innerHTML = `<div class="empty-state">Nothing planned this week.<br><button class="btn" style="margin-top:14px" onclick="document.getElementById('add').click()">New post</button></div>`; return; }
   let html = "", lastDay = "";
   for (const p of P) {
     const d = new Date(p.scheduled_at), dk = d.toDateString();
     if (dk !== lastDay) { html += `<div class="day">${fmtDay(d)}</div>`; lastDay = dk; }
+    const kinds = p.kinds || [], n = kinds.length || (p.has_video ? 1 : 0);
+    const thumbTxt = !p.has_video ? "No file" : n > 1 ? `${n} files` : kinds[0] === "image" ? "Photo" : "▶";
     html += `<div class="row" data-id="${p.id}">
-      <div class="thumb ${p.has_video ? "" : "empty"}" data-play="${p.has_video ? p.id : ""}">${p.has_video ? "▶" : "No video"}</div>
-      <div class="info"><div class="t">${esc(p.title)}</div><div class="s">@${esc(p.username || p.label)} · ${fmtTime(d)}</div>
+      <div class="thumb ${p.has_video ? "" : "empty"}" data-play="${p.has_video ? p.id : ""}">${thumbTxt}</div>
+      <div class="info"><div class="t"><span class="tag">${typeName[p.post_type] || "Reel"}</span>${esc(p.title)}</div><div class="s">@${esc(p.username || p.label)} · ${fmtTime(d)}${p.manual ? " · by hand" : ""}</div>
       ${p.status === "published" && p.permalink ? `<div class="s"><a href="${esc(p.permalink)}" target="_blank" rel="noopener">View on Instagram</a></div>` : ""}
       ${p.error && p.status !== "published" ? `<div class="e">${esc(p.error)}</div>` : ""}</div>
       <span class="pill p-${p.status}">${statusText[p.status] || p.status}</span>
-      ${["draft", "approved", "failed"].includes(p.status) ? `<button class="btn small" data-edit="${p.id}">Edit</button>` : ""}
+      ${EDITABLE.includes(p.status) ? `<button class="btn small" data-edit="${p.id}">Edit</button>` : ""}
+      ${p.status === "needs_you" ? `<button class="btn small primary" data-hand="${p.id}" style="display:inline-block">Post it</button>` : ""}
     </div>`;
   }
   $("#list").innerHTML = html;
   $("#list").querySelectorAll("[data-edit]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openEditor(P.find((p) => p.id === b.dataset.edit)); }));
-  $("#list").querySelectorAll(".row").forEach((r) => (r.onclick = () => { const p = P.find((x) => x.id === r.dataset.id); if (["draft", "approved", "failed"].includes(p.status)) openEditor(p); }));
+  $("#list").querySelectorAll(".row").forEach((r) => (r.onclick = () => { const p = P.find((x) => x.id === r.dataset.id); if (EDITABLE.includes(p.status)) openEditor(p); else if (p.status === "needs_you") postByHand(p); }));
   $("#list").querySelectorAll("[data-play]").forEach((t) => (t.onclick = (e) => { e.stopPropagation(); if (t.dataset.play) playVideo(t.dataset.play); }));
+  $("#list").querySelectorAll("[data-hand]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); postByHand(P.find((p) => p.id === b.dataset.hand)); }));
 }
 
+function galleryHtml(files, withSave) {
+  return `<div class="gallery">${files.map((f, i) => `<div>${f.kind === "image" ? `<img src="${esc(f.url)}" alt="">` : `<video src="${esc(f.url)}" controls playsinline></video>`}
+    ${withSave ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">Open file ${files.length > 1 ? i + 1 : ""} to save</a>` : ""}</div>`).join("")}</div>`;
+}
 async function playVideo(id) {
   try {
-    const { url } = await api(`posts/${id}/video`);
-    const m = modal(`<video src="${esc(url)}" controls autoplay playsinline></video><div class="acts"><div class="r"><button class="btn" data-close>Close</button></div></div>`);
+    const { files } = await api(`posts/${id}/files`);
+    modal(`${galleryHtml(files, false)}<div class="acts"><div class="r"><button class="btn" data-close>Close</button></div></div>`);
   } catch (err) { toast(err.message); }
+}
+async function postByHand(p) {
+  let files = [];
+  try { ({ files } = await api(`posts/${p.id}/files`)); } catch (err) { toast(err.message); }
+  const m = modal(`<h2>Post this story by hand</h2>
+    <div class="muted" style="font-size:14px;margin-bottom:14px">@${esc(p.username || p.label)}. Save the file, open Instagram, add it as a story and put the link sticker on it.</div>
+    ${galleryHtml(files, true)}
+    ${p.link_url ? `<label>Link for the sticker</label><div class="copybox" style="margin-top:0"><input readonly value="${esc(p.link_url)}"><button class="btn small" id="hCopy">Copy</button></div>` : ""}
+    <div class="err" id="hErr"></div>
+    <div class="acts"><button class="btn" data-close>Later</button><div class="r"><button class="btn primary" id="hDone">I posted it</button></div></div>`);
+  if (p.link_url) $("#hCopy", m).onclick = async () => { try { await navigator.clipboard.writeText(p.link_url); toast("Link copied"); } catch (_) { $("input", m).select(); } };
+  $("#hDone", m).onclick = async () => {
+    try { await api(`posts/${p.id}/done`, { method: "POST", body: {} }); m.remove(); toast("Marked as posted."); drawWeek(); }
+    catch (e) { $("#hErr", m).textContent = e.message; }
+  };
 }
 
 function modal(inner) {
@@ -296,58 +333,110 @@ function modal(inner) {
 }
 
 /* ---------- upload / edit ---------- */
+const MAX_VIDEO = 50 * 1024 * 1024;
+const fileRules = {
+  reel: { accept: "video/mp4,video/quicktime", multiple: false, hint: "One vertical video (MP4, under 50 MB)" },
+  feed: { accept: "image/*,video/mp4,video/quicktime", multiple: true, hint: "1 photo or video, or 2 to 10 for a carousel. Tall photos are trimmed to 4:5." },
+  story: { accept: "image/*,video/mp4,video/quicktime", multiple: false, hint: "One photo or video, best at 9:16" },
+};
 function openEditor(p) {
   if (!state.pages.length) { toast("Connect a page first, on the Pages screen."); return go("pages"); }
   const isNew = !p, owner = state.me.role === "owner";
+  let type = p?.post_type || "reel";
   const when = p ? new Date(p.scheduled_at) : (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0); return d; })();
-  const m = modal(`<h2>${isNew ? "Upload a reel" : "Edit reel"}</h2>
-    ${!isNew && p.status === "approved" ? '<div class="note" style="margin:0 0 6px">Saving a change sends this reel back for approval.</div>' : ""}
+  const n = p ? (p.kinds || []).length || (p.has_video ? 1 : 0) : 0;
+  const m = modal(`<h2>${isNew ? "New post" : "Edit"}</h2>
+    ${!isNew && p.status === "approved" ? '<div class="note" style="margin:0 0 6px">Saving a change sends this back for approval.</div>' : ""}
+    <label>Type</label><div class="seg" id="eType">${["reel", "feed", "story"].map((t) => `<button type="button" data-t="${t}">${typeName[t]}</button>`).join("")}</div>
     <label>Page</label><select id="ePage" ${isNew ? "" : "disabled"}>${state.pages.map((pg) => `<option value="${pg.id}" ${p && p.account_id === pg.id ? "selected" : ""}>@${esc(pg.username || pg.label)}${pg.status !== "active" ? " (not connected)" : ""}</option>`).join("")}</select>
-    <label>Title (only you see this)</label><input id="eTitle" maxlength="120" value="${esc(p?.title || "")}" placeholder="e.g. Bitcoin pizza story">
-    <label>Caption</label><textarea id="eCap" rows="5" maxlength="2200" placeholder="Caption and hashtags">${esc(p?.caption || "")}</textarea>
+    <label>Title (only your team sees this)</label><input id="eTitle" maxlength="120" value="${esc(p?.title || "")}" placeholder="e.g. Bitcoin pizza story">
+    <div id="eCapWrap"><label>Caption</label><textarea id="eCap" rows="5" maxlength="2200" placeholder="Caption and hashtags">${esc(p?.caption || "")}</textarea></div>
+    <div id="eStory" class="hidden">
+      <label class="check"><input type="checkbox" id="eManual" ${p?.manual ? "checked" : ""}><span>It needs a link sticker. Instagram doesn't let apps add stickers, so at its time it waits for someone to post it by hand.</span></label>
+      <div id="eLinkWrap" class="hidden"><label>Link for the sticker</label><input id="eLink" type="url" maxlength="500" placeholder="https://" value="${esc(p?.link_url || "")}"></div>
+    </div>
     <label>Post on</label><input id="eWhen" type="datetime-local" value="${toLocalInput(when)}">
-    <label>Video (vertical MP4, under 300 MB)${p?.has_video ? " · a video is already added" : ""}</label>
-    <input id="eFile" type="file" accept="video/mp4,video/quicktime" ${!isNew && p.status !== "draft" ? "disabled" : ""}>
+    <label><span id="eHint"></span>${n ? ` · ${n} file${n > 1 ? "s" : ""} already added, choosing new ones replaces them` : ""}</label>
+    <input id="eFile" type="file" ${!isNew && p.status !== "draft" ? "disabled" : ""}>
     <div class="progress hidden" id="eProg"><i></i></div>
     <div class="err" id="eErr"></div>
     <div class="acts">${isNew ? "" : '<button class="btn danger" id="eDel">Delete</button>'}
       <div class="r"><button class="btn" data-close>Cancel</button><button class="btn primary" id="eSave">${isNew ? "Save draft" : "Save"}</button></div></div>
-    ${owner ? "" : '<div class="faint" style="margin-top:12px">The owner approves reels before they post.</div>'}`);
+    ${owner ? "" : '<div class="faint" style="margin-top:12px">The owner approves everything before it posts.</div>'}`);
   const err = (t) => ($("#eErr", m).textContent = t);
+  const setType = (t) => {
+    type = t;
+    m.querySelectorAll("#eType button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+    const r = fileRules[t], f = $("#eFile", m);
+    f.accept = r.accept; f.multiple = r.multiple; $("#eHint", m).textContent = r.hint;
+    $("#eStory", m).classList.toggle("hidden", t !== "story");
+    $("#eCapWrap", m).classList.toggle("hidden", t === "story");
+    $("#eLinkWrap", m).classList.toggle("hidden", !(t === "story" && $("#eManual", m).checked));
+  };
+  m.querySelectorAll("#eType button").forEach((b) => (b.onclick = () => setType(b.dataset.t)));
+  $("#eManual", m).onchange = () => setType(type);
+  setType(type);
   $("#eSave", m).onclick = async () => {
     err(""); const btn = $("#eSave", m); btn.disabled = true;
-    const file = $("#eFile", m).files[0];
+    const done = (msg) => { err(msg); btn.disabled = false; };
+    const files = [...$("#eFile", m).files];
     const whenVal = $("#eWhen", m).value;
-    if (!whenVal) { err("Pick a date and time."); btn.disabled = false; return; }
-    if (file && file.size > 300 * 1024 * 1024) { err("That video is over 300 MB."); btn.disabled = false; return; }
-    if (isNew && !file) { err("Add the video file."); btn.disabled = false; return; }
-    const body = { title: $("#eTitle", m).value, caption: $("#eCap", m).value, scheduled_at: new Date(whenVal).toISOString() };
+    if (!whenVal) return done("Pick a date and time.");
+    if (isNew && !files.length) return done("Add the file.");
+    if (type === "reel" && files.some((f) => !f.type.startsWith("video"))) return done("A reel needs a video file.");
+    if (type !== "feed" && files.length > 1) return done("Pick one file.");
+    if (files.length > 10) return done("Pick up to 10 files.");
+    if (files.some((f) => f.type.startsWith("video") && f.size > MAX_VIDEO)) return done("Each video has to be under 50 MB.");
+    const manual = type === "story" && $("#eManual", m).checked;
+    const link = $("#eLink", m).value.trim();
+    if (manual && link && !/^https?:\/\//i.test(link)) return done("The link should start with https://");
+    const body = { title: $("#eTitle", m).value, caption: type === "story" ? "" : $("#eCap", m).value, scheduled_at: new Date(whenVal).toISOString(),
+      post_type: type, manual, link_url: manual ? link : "" };
     try {
       let id = p?.id;
       if (isNew) id = (await api("posts", { method: "POST", body: { ...body, account_id: $("#ePage", m).value } })).id;
       else await api(`posts/${id}`, { method: "PATCH", body });
-      if (file) await uploadFile(id, file, m);
+      for (let i = 0; i < files.length; i++) await uploadFile(id, files[i], i, files.length, type, m);
       m.remove(); toast(isNew ? "Saved. It's waiting for approval." : "Saved."); if (state.view === "week") drawWeek(); else go("week");
-    } catch (e) { err(e.message); btn.disabled = false; }
+    } catch (e) { done(e.message); }
   };
   if (!isNew) $("#eDel", m).onclick = async () => {
-    if (!confirm("Delete this reel from the plan? The video is removed too.")) return;
+    if (!confirm("Delete this from the plan? Its files are removed too.")) return;
     try { await api(`posts/${p.id}`, { method: "DELETE" }); m.remove(); toast("Deleted."); drawWeek(); } catch (e) { err(e.message); }
   };
 }
 
-async function uploadFile(id, file, m) {
-  const { upload_url } = await api(`posts/${id}/upload`, { method: "POST", body: {} });
+// Instagram takes JPEG only: photos are turned into JPEG here, and feed photos are trimmed into Instagram's 4:5 to 1.91:1 range.
+async function toJpeg(file, type) {
+  const bmp = await createImageBitmap(file);
+  let sx = 0, sy = 0, sw = bmp.width, sh = bmp.height;
+  if (type === "feed") {
+    const r = sw / sh;
+    if (r < 0.8) { const nh = Math.round(sw / 0.8); sy = Math.round((sh - nh) / 2); sh = nh; }
+    else if (r > 1.91) { const nw = Math.round(sh * 1.91); sx = Math.round((sw - nw) / 2); sw = nw; }
+  }
+  const maxW = type === "story" ? 1080 : 1440, scale = Math.min(1, maxW / sw);
+  const c = document.createElement("canvas"); c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't read that photo."))), "image/jpeg", 0.9));
+}
+
+async function uploadFile(id, file, index, total, type, m) {
+  const isImg = file.type.startsWith("image");
+  const blob = isImg ? await toJpeg(file, type) : file;
+  if (isImg && blob.size > 8 * 1024 * 1024) throw new Error("A photo is too large even after shrinking. Try a smaller one.");
+  const { upload_url, content_type } = await api(`posts/${id}/upload`, { method: "POST", body: { kind: isImg ? "image" : "video", index, reset: index === 0 } });
   const prog = $("#eProg", m); prog.classList.remove("hidden");
   await new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("PUT", upload_url);
-    x.setRequestHeader("Content-Type", "video/mp4");
+    x.setRequestHeader("Content-Type", content_type);
     x.setRequestHeader("x-upsert", "true");
-    x.upload.onprogress = (e) => { if (e.lengthComputable) $("i", prog).style.width = (100 * e.loaded / e.total) + "%"; };
-    x.onload = () => (x.status < 300 ? resolve() : reject(new Error("The video upload failed. Try again.")));
-    x.onerror = () => reject(new Error("The video upload failed. Check your connection."));
-    x.send(file);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) $("i", prog).style.width = (100 * (index + e.loaded / e.total) / total) + "%"; };
+    x.onload = () => (x.status < 300 ? resolve() : reject(new Error("The upload failed. Try again.")));
+    x.onerror = () => reject(new Error("The upload failed. Check your connection."));
+    x.send(blob);
   });
 }
 
@@ -362,6 +451,11 @@ async function drawPages() {
       <div class="muted" style="font-size:14px">Give it a short name, then log in with Facebook and pick the business portfolio and Instagram account.</div>
       <div class="inline"><input id="cLabel" placeholder="Page name, e.g. businessmoral" maxlength="40"><button class="btn primary" id="cGo">Connect</button></div>
       <div class="note">Your Facebook account needs a role on the Meta app "BM Reels Scheduler" first. Ask the owner to add you under App roles. The Instagram account must be a professional account in a business portfolio you manage.</div></div>`;
+  v.insertAdjacentHTML("beforeend", `<div class="card" style="padding:20px 18px;margin-top:20px"><h2>Install as an app</h2>
+    ${installPrompt ? '<button class="btn primary" id="inst">Install on this device</button>' : ""}
+    <div class="muted" style="font-size:14px;margin-top:${installPrompt ? 12 : 0}px"><b style="font-weight:500">iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen.<br>
+    <b style="font-weight:500">Android:</b> open it in Chrome, tap the ⋮ menu, then Install app (or Add to Home screen).</div></div>`);
+  if (installPrompt) $("#inst").onclick = async () => { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; drawPages(); };
   $("#cGo").onclick = async () => {
     const label = $("#cLabel").value.trim(); if (!label) return toast("Add a page name first.");
     try { const { url } = await api("connect-url", { method: "POST", body: { label } }); window.open(url, "_blank", "noopener") || (location.href = url); toast("Finish in the Facebook tab, then come back and refresh."); }
@@ -410,6 +504,9 @@ async function loadMembers() {
   }));
 }
 
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") showAuth(); });
 boot();
 </script>
