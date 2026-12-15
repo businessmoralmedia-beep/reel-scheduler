@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reel Scheduler</title>
+<meta name="theme-color" content="#f7f8fa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reels">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--line:#e5e7eb;--ink:#111827;--ink2:#4b5563;--ink3:#9ca3af;--acc:#1d4ed8;--acc-t:#eef2ff;
+  --wait:#9a3412;--wait-b:#fff7ed;--ok:#1e3a8a;--ok-b:#eef2ff;--done:#166534;--done-b:#f0fdf4;--bad:#991b1b;--bad-b:#fef2f2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+h1{font-weight:300;font-size:30px;letter-spacing:-.01em;margin:0}
+h2{font-weight:400;font-size:18px;margin:0 0 12px}
+.muted{color:var(--ink2)} .faint{color:var(--ink3);font-size:13px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 16px;cursor:pointer;font-weight:400}
+.btn:hover{border-color:#cbd5e1}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.primary:hover{background:#1e40af}
+.btn.danger{color:var(--bad)}
+.btn.small{padding:5px 11px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.5;cursor:default}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-t)}
+label{display:block;font-size:13px;color:var(--ink2);margin:14px 0 6px}
+.hidden{display:none!important}
+/* auth */
+.auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.auth .box{width:100%;max-width:380px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:32px}
+.auth .btn{width:100%;margin-top:20px}
+.err{color:var(--bad);font-size:13px;margin-top:12px;min-height:1em}
+/* app shell */
+.shell{display:flex;min-height:100vh}
+.side{width:232px;background:#fff;border-right:1px solid var(--line);padding:24px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.brand{font-weight:500;font-size:15px;padding:0 10px 24px}
+.brand span{color:var(--ink3);font-weight:300}
+.nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--ink2);text-decoration:none;cursor:pointer;margin-bottom:2px}
+.nav a.on{background:var(--acc-t);color:var(--acc)}
+.nav a:hover:not(.on){background:#f3f4f6}
+.side .who{margin-top:auto;padding:10px;font-size:13px;color:var(--ink2)}
+.side .who a{color:var(--ink3);cursor:pointer;text-decoration:underline}
+main{flex:1;padding:36px 40px 80px;max-width:1040px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+.weeknav{display:flex;align-items:center;gap:8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.stat b{display:block;font-weight:300;font-size:26px}
+.stat span{font-size:13px;color:var(--ink2)}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px}
+.day{padding:10px 18px;font-size:13px;color:var(--ink3);border-top:1px solid var(--line);background:#fcfcfd}
+.day:first-child{border-top:0;border-radius:14px 14px 0 0}
+.row{display:flex;align-items:center;gap:14px;padding:12px 18px;border-top:1px solid var(--line)}
+.thumb{width:44px;height:78px;border-radius:7px;background:linear-gradient(160deg,#e0e7ff,#f1f5f9);flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink3);font-size:11px;cursor:pointer;overflow:hidden}
+.thumb.empty{background:#f9fafb;border:1px dashed var(--line);cursor:default}
+.row .info{flex:1;min-width:0}
+.row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{font-size:13px;color:var(--ink2)}
+.row .e{font-size:12px;color:var(--bad)}
+.pill{font-size:12px;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.p-draft{color:var(--wait);background:var(--wait-b)}
+.p-approved{color:var(--ok);background:var(--ok-b)}
+.p-publishing{color:var(--ok);background:var(--ok-b)}
+.p-published{color:var(--done);background:var(--done-b)}
+.p-failed{color:var(--bad);background:var(--bad-b)}
+.empty-state{padding:40px 18px;text-align:center;color:var(--ink2)}
+.list .item{display:flex;align-items:center;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}
+.list .item:first-child{border-top:0}
+.list .item .grow{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;user-select:none}
+.chip input{width:auto;margin:0}
+.inline{display:flex;gap:8px;margin-top:14px}
+.inline input{flex:1}
+.copybox{display:flex;gap:8px;margin-top:10px}
+.copybox input{font-size:13px;color:var(--ink2)}
+.note{font-size:13px;color:var(--ink2);background:#f9fafb;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:16px}
+/* modal */
+.veil{position:fixed;inset:0;background:rgba(17,24,39,.35);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal{background:#fff;border-radius:16px;width:100%;max-width:480px;max-height:92vh;overflow:auto;padding:26px}
+.modal .acts{display:flex;justify-content:space-between;gap:10px;margin-top:22px}
+.modal .acts .r{display:flex;gap:8px;margin-left:auto}
+.modal video{width:100%;max-height:60vh;border-radius:10px;background:#000}
+.progress{height:4px;background:var(--line);border-radius:4px;margin-top:12px;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw}
+.tabbar{display:none}
+@media (max-width:760px){
+  .side{display:none}
+  main{padding:22px 16px 110px}
+  h1{font-size:24px}
+  .stats{gap:8px}.stat{padding:12px}.stat b{font-size:22px}
+  .row{padding:12px 14px;gap:12px}
+  .row .btn{display:none}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:10}
+  .tabbar a{flex:1;text-align:center;font-size:12px;color:var(--ink3);padding:6px 0;cursor:pointer}
+  .tabbar a.on{color:var(--acc)}
+  .tabbar svg{display:block;margin:0 auto 3px}
+}
+</style>
+</head>
+<body>
+
+<div id="auth" class="auth hidden">
+  <div class="box">
+    <h1 id="authTitle">Reel Scheduler</h1>
+    <p class="muted" id="authSub" style="margin:6px 0 0">Log in to plan and approve reels.</p>
+    <form id="loginForm">
+      <label>Email</label><input id="lEmail" type="email" autocomplete="username" required>
+      <label>Password</label><input id="lPass" type="password" autocomplete="current-password" required>
+      <button class="btn primary" type="submit">Log in</button>
+    </form>
+    <form id="claimForm" class="hidden">
+      <label>Your email</label><input id="cEmail" type="email" autocomplete="username" required>
+      <label>Choose a password (10 or more characters)</label><input id="cPass" type="password" autocomplete="new-password" minlength="10" required>
+      <button class="btn primary" type="submit">Create my login</button>
+    </form>
+    <div class="err" id="authErr"></div>
+  </div>
+</div>
+
+<div id="app" class="shell hidden">
+  <aside class="side">
+    <div class="brand">Reel Scheduler <span>studio</span></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="who"><div id="whoName"></div><a id="logout">Log out</a></div>
+  </aside>
+  <main id="view"></main>
+  <nav class="tabbar" id="tabbar"></nav>
+</div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+const SB_URL = "https://gcymeynbfxeeybleinjx.supabase.co";
+const SB_KEY = "sb_publishable_wZeiEbTJ85sdJyQC_4NoTQ_-Va0sOC7";
+const API = SB_URL + "/functions/v1/social-scheduler/api/";
+const sb = createClient(SB_URL, SB_KEY, { auth: { persistSession: true, storageKey: "reel-scheduler-auth" } });
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const state = { me: null, pages: [], view: "week", weekStart: mondayOf(new Date()), posts: [] };
+
+function mondayOf(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const fmtDay = (d) => d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
+const fmtTime = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const toLocalInput = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+const statusText = { draft: "Waiting for approval", approved: "Approved", publishing: "Posting now", published: "Posted", failed: "Didn't post" };
+
+function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 3500); }
+
+async function api(path, opts = {}) {
+  const { data } = await sb.auth.getSession();
+  const res = await fetch(API + path, {
+    method: opts.method || "GET",
+    headers: { "Content-Type": "application/json", ...(data.session ? { Authorization: "Bearer " + data.session.access_token } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const out = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "claim") { await sb.auth.signOut(); showAuth(); }
+  if (!res.ok) throw new Error(out.error || "Something went wrong.");
+  return out;
+}
+
+/* ---------- auth ---------- */
+const invite = new URLSearchParams(location.search).get("invite");
+function showAuth() {
+  $("#app").classList.add("hidden"); $("#auth").classList.remove("hidden");
+  if (invite) {
+    $("#authTitle").textContent = "Join Reel Scheduler"; $("#authSub").textContent = "Set up your login. Your invite works once.";
+    $("#loginForm").classList.add("hidden"); $("#claimForm").classList.remove("hidden");
+  }
+}
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault(); $("#authErr").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("#lEmail").value.trim(), password: $("#lPass").value });
+  if (error) { $("#authErr").textContent = error.message === "Invalid login credentials" ? "That email and password don't match." : error.message; return; }
+  boot();
+};
+$("#claimForm").onsubmit = async (e) => {
+  e.preventDefault(); $("#authErr").textContent = "";
+  const email = $("#cEmail").value.trim(), password = $("#cPass").value;
+  try {
+    await api("claim", { method: "POST", body: { code: invite, email, password } });
+    history.replaceState(null, "", location.pathname);
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    location.reload();
+  } catch (err) { $("#authErr").textContent = err.message; }
+};
+$("#logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session || invite) return showAuth();
+  try {
+    const me = await api("me");
+    state.me = me.me; state.pages = me.pages; state.appLinked = me.app_linked;
+  } catch (err) { await sb.auth.signOut(); showAuth(); $("#authErr").textContent = err.message; return; }
+  $("#auth").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#whoName").textContent = state.me.name + (state.me.role === "owner" ? " · owner" : "");
+  drawNav(); go(state.view);
+}
+
+/* ---------- nav ---------- */
+const icons = {
+  week: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  upload: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
+  pages: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg>',
+  team: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.5 3.6 5.2"/></svg>',
+};
+function drawNav() {
+  const items = [["week", "Week"], ["upload", "Upload"], ["pages", "Pages"]];
+  if (state.me.role === "owner") items.push(["team", "Team"]);
+  $("#nav").innerHTML = items.map(([k, n]) => `<a data-v="${k}">${icons[k]}${n}</a>`).join("");
+  $("#tabbar").innerHTML = items.map(([k, n]) => `<a data-v="${k}">${icons[k]}${n}</a>`).join("");
+  document.querySelectorAll("[data-v]").forEach((a) => (a.onclick = () => go(a.dataset.v)));
+}
+function go(v) {
+  if (v === "upload") return openEditor();
+  state.view = v;
+  document.querySelectorAll("[data-v]").forEach((a) => a.classList.toggle("on", a.dataset.v === v));
+  ({ week: drawWeek, pages: drawPages, team: drawTeam }[v] || drawWeek)();
+}
+
+/* ---------- week ---------- */
+async function drawWeek() {
+  const v = $("#view"), ws = state.weekStart, we = addDays(ws, 7);
+  const owner = state.me.role === "owner";
+  v.innerHTML = `<div class="head"><div><div class="faint">${ws.toLocaleDateString(undefined, { day: "numeric", month: "short" })} to ${addDays(ws, 6).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</div><h1>This week's reels</h1></div>
+    <div class="weeknav"><button class="btn small" id="prev">‹</button><button class="btn small" id="today">Today</button><button class="btn small" id="next">›</button>
+    <button class="btn" id="add">Upload reel</button>${owner ? '<button class="btn primary" id="approveAll">Approve week</button>' : ""}</div></div>
+    <div class="stats" id="stats"></div><div class="card" id="list"><div class="empty-state">Loading…</div></div>`;
+  $("#prev").onclick = () => { state.weekStart = addDays(ws, -7); drawWeek(); };
+  $("#next").onclick = () => { state.weekStart = addDays(ws, 7); drawWeek(); };
+  $("#today").onclick = () => { state.weekStart = mondayOf(new Date()); drawWeek(); };
+  $("#add").onclick = () => openEditor();
+  try {
+    const { posts } = await api(`posts?from=${ws.toISOString()}&to=${we.toISOString()}`);
+    state.posts = posts;
+  } catch (err) { $("#list").innerHTML = `<div class="empty-state">${esc(err.message)}</div>`; return; }
+  const P = state.posts;
+  const waiting = P.filter((p) => p.status === "draft"), ready = waiting.filter((p) => p.has_video);
+  $("#stats").innerHTML = `<div class="stat"><b>${P.length}</b><span>Reels this week</span></div>
+    <div class="stat"><b>${waiting.length}</b><span>Waiting for approval</span></div>
+    <div class="stat"><b>${P.filter((p) => p.status === "published").length}</b><span>Posted</span></div>`;
+  if (owner) {
+    const b = $("#approveAll"); b.disabled = !ready.length;
+    b.textContent = ready.length ? `Approve week (${ready.length})` : "Approve week";
+    b.onclick = async () => {
+      if (!confirm(`Approve ${ready.length} reel${ready.length > 1 ? "s" : ""}? Each one posts on Instagram at its set time.`)) return;
+      try { const r = await api("approve", { method: "POST", body: { ids: ready.map((p) => p.id) } }); toast(`${r.approved} approved`); drawWeek(); }
+      catch (err) { toast(err.message); }
+    };
+  }
+  if (!P.length) { $("#list").innerHTML = `<div class="empty-state">No reels planned this week.<br><button class="btn" style="margin-top:14px" onclick="document.getElementById('add').click()">Upload a reel</button></div>`; return; }
+  let html = "", lastDay = "";
+  for (const p of P) {
+    const d = new Date(p.scheduled_at), dk = d.toDateString();
+    if (dk !== lastDay) { html += `<div class="day">${fmtDay(d)}</div>`; lastDay = dk; }
+    html += `<div class="row" data-id="${p.id}">
+      <div class="thumb ${p.has_video ? "" : "empty"}" data-play="${p.has_video ? p.id : ""}">${p.has_video ? "▶" : "No video"}</div>
+      <div class="info"><div class="t">${esc(p.title)}</div><div class="s">@${esc(p.username || p.label)} · ${fmtTime(d)}</div>
+      ${p.status === "published" && p.permalink ? `<div class="s"><a href="${esc(p.permalink)}" target="_blank" rel="noopener">View on Instagram</a></div>` : ""}
+      ${p.error && p.status !== "published" ? `<div class="e">${esc(p.error)}</div>` : ""}</div>
+      <span class="pill p-${p.status}">${statusText[p.status] || p.status}</span>
+      ${["draft", "approved", "failed"].includes(p.status) ? `<button class="btn small" data-edit="${p.id}">Edit</button>` : ""}
+    </div>`;
+  }
+  $("#list").innerHTML = html;
+  $("#list").querySelectorAll("[data-edit]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openEditor(P.find((p) => p.id === b.dataset.edit)); }));
+  $("#list").querySelectorAll(".row").forEach((r) => (r.onclick = () => { const p = P.find((x) => x.id === r.dataset.id); if (["draft", "approved", "failed"].includes(p.status)) openEditor(p); }));
+  $("#list").querySelectorAll("[data-play]").forEach((t) => (t.onclick = (e) => { e.stopPropagation(); if (t.dataset.play) playVideo(t.dataset.play); }));
+}
+
+async function playVideo(id) {
+  try {
+    const { url } = await api(`posts/${id}/video`);
+    const m = modal(`<video src="${esc(url)}" controls autoplay playsinline></video><div class="acts"><div class="r"><button class="btn" data-close>Close</button></div></div>`);
+  } catch (err) { toast(err.message); }
+}
+
+function modal(inner) {
+  const veil = document.createElement("div"); veil.className = "veil";
+  veil.innerHTML = `<div class="modal">${inner}</div>`;
+  veil.onclick = (e) => { if (e.target === veil || e.target.hasAttribute("data-close")) veil.remove(); };
+  document.body.append(veil); return veil;
+}
+
+/* ---------- upload / edit ---------- */
+function openEditor(p) {
+  if (!state.pages.length) { toast("Connect a page first, on the Pages screen."); return go("pages"); }
+  const isNew = !p, owner = state.me.role === "owner";
+  const when = p ? new Date(p.scheduled_at) : (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(19, 0, 0, 0); return d; })();
+  const m = modal(`<h2>${isNew ? "Upload a reel" : "Edit reel"}</h2>
+    ${!isNew && p.status === "approved" ? '<div class="note" style="margin:0 0 6px">Saving a change sends this reel back for approval.</div>' : ""}
+    <label>Page</label><select id="ePage" ${isNew ? "" : "disabled"}>${state.pages.map((pg) => `<option value="${pg.id}" ${p && p.account_id === pg.id ? "selected" : ""}>@${esc(pg.username || pg.label)}${pg.status !== "active" ? " (not connected)" : ""}</option>`).join("")}</select>
+    <label>Title (only you see this)</label><input id="eTitle" maxlength="120" value="${esc(p?.title || "")}" placeholder="e.g. Bitcoin pizza story">
+    <label>Caption</label><textarea id="eCap" rows="5" maxlength="2200" placeholder="Caption and hashtags">${esc(p?.caption || "")}</textarea>
+    <label>Post on</label><input id="eWhen" type="datetime-local" value="${toLocalInput(when)}">
+    <label>Video (vertical MP4, under 300 MB)${p?.has_video ? " · a video is already added" : ""}</label>
+    <input id="eFile" type="file" accept="video/mp4,video/quicktime" ${!isNew && p.status !== "draft" ? "disabled" : ""}>
+    <div class="progress hidden" id="eProg"><i></i></div>
+    <div class="err" id="eErr"></div>
+    <div class="acts">${isNew ? "" : '<button class="btn danger" id="eDel">Delete</button>'}
+      <div class="r"><button class="btn" data-close>Cancel</button><button class="btn primary" id="eSave">${isNew ? "Save draft" : "Save"}</button></div></div>
+    ${owner ? "" : '<div class="faint" style="margin-top:12px">The owner approves reels before they post.</div>'}`);
+  const err = (t) => ($("#eErr", m).textContent = t);
+  $("#eSave", m).onclick = async () => {
+    err(""); const btn = $("#eSave", m); btn.disabled = true;
+    const file = $("#eFile", m).files[0];
+    const whenVal = $("#eWhen", m).value;
+    if (!whenVal) { err("Pick a date and time."); btn.disabled = false; return; }
+    if (file && file.size > 300 * 1024 * 1024) { err("That video is over 300 MB."); btn.disabled = false; return; }
+    if (isNew && !file) { err("Add the video file."); btn.disabled = false; return; }
+    const body = { title: $("#eTitle", m).value, caption: $("#eCap", m).value, scheduled_at: new Date(whenVal).toISOString() };
+    try {
+      let id = p?.id;
+      if (isNew) id = (await api("posts", { method: "POST", body: { ...body, account_id: $("#ePage", m).value } })).id;
+      else await api(`posts/${id}`, { method: "PATCH", body });
+      if (file) await uploadFile(id, file, m);
+      m.remove(); toast(isNew ? "Saved. It's waiting for approval." : "Saved."); if (state.view === "week") drawWeek(); else go("week");
+    } catch (e) { err(e.message); btn.disabled = false; }
+  };
+  if (!isNew) $("#eDel", m).onclick = async () => {
+    if (!confirm("Delete this reel from the plan? The video is removed too.")) return;
+    try { await api(`posts/${p.id}`, { method: "DELETE" }); m.remove(); toast("Deleted."); drawWeek(); } catch (e) { err(e.message); }
+  };
+}
+
+async function uploadFile(id, file, m) {
+  const { upload_url } = await api(`posts/${id}/upload`, { method: "POST", body: {} });
+  const prog = $("#eProg", m); prog.classList.remove("hidden");
+  await new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", upload_url);
+    x.setRequestHeader("Content-Type", "video/mp4");
+    x.setRequestHeader("x-upsert", "true");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) $("i", prog).style.width = (100 * e.loaded / e.total) + "%"; };
+    x.onload = () => (x.status < 300 ? resolve() : reject(new Error("The video upload failed. Try again.")));
+    x.onerror = () => reject(new Error("The video upload failed. Check your connection."));
+    x.send(file);
+  });
+}
+
+/* ---------- pages ---------- */
+async function drawPages() {
+  try { const me = await api("me"); state.pages = me.pages; state.appLinked = me.app_linked; } catch (_) {}
+  const v = $("#view");
+  v.innerHTML = `<div class="head"><div><h1>Pages</h1><div class="muted">Instagram accounts this scheduler can post to${state.me.role === "owner" ? "" : " for you"}.</div></div></div>
+    <div class="card list">${state.pages.length ? state.pages.map((pg) => `<div class="item"><div class="grow"><div>@${esc(pg.username || pg.label)}</div><div class="faint">${pg.status === "active" ? "Connected" : "Needs reconnecting"}${pg.connected_at ? " · since " + new Date(pg.connected_at).toLocaleDateString() : ""}</div></div>
+      <span class="pill ${pg.status === "active" ? "p-published" : "p-failed"}">${pg.status === "active" ? "Active" : "Disconnected"}</span></div>`).join("") : '<div class="empty-state">No pages yet.</div>'}</div>
+    <div class="card" style="padding:20px 18px;margin-top:20px"><h2>Connect a page</h2>
+      <div class="muted" style="font-size:14px">Give it a short name, then log in with Facebook and pick the business portfolio and Instagram account.</div>
+      <div class="inline"><input id="cLabel" placeholder="Page name, e.g. businessmoral" maxlength="40"><button class="btn primary" id="cGo">Connect</button></div>
+      <div class="note">Your Facebook account needs a role on the Meta app "BM Reels Scheduler" first. Ask the owner to add you under App roles. The Instagram account must be a professional account in a business portfolio you manage.</div></div>`;
+  $("#cGo").onclick = async () => {
+    const label = $("#cLabel").value.trim(); if (!label) return toast("Add a page name first.");
+    try { const { url } = await api("connect-url", { method: "POST", body: { label } }); window.open(url, "_blank", "noopener") || (location.href = url); toast("Finish in the Facebook tab, then come back and refresh."); }
+    catch (e) { toast(e.message); }
+  };
+}
+
+/* ---------- team (owner) ---------- */
+async function drawTeam() {
+  const v = $("#view");
+  v.innerHTML = `<div class="head"><div><h1>Team</h1><div class="muted">People who can plan reels. Only you approve.</div></div></div>
+    <div class="card list" id="mList"><div class="empty-state">Loading…</div></div>
+    <div class="card" style="padding:20px 18px;margin-top:20px"><h2>Add a person</h2>
+      <div class="inline"><input id="mName" placeholder="Their name" maxlength="60"><button class="btn primary" id="mAdd">Make invite link</button></div>
+      <div id="mLink"></div></div>`;
+  $("#mAdd").onclick = async () => {
+    const name = $("#mName").value.trim(); if (!name) return toast("Add their name.");
+    try { const r = await api("members", { method: "POST", body: { name } }); $("#mName").value = ""; showLink(r.code, name); loadMembers(); } catch (e) { toast(e.message); }
+  };
+  loadMembers();
+}
+function showLink(code, name) {
+  const link = location.origin + location.pathname + "?invite=" + encodeURIComponent(code);
+  $("#mLink").innerHTML = `<div class="note">Send this link to ${esc(name)}. It works once, for 48 hours, and lets them choose their own email and password.
+    <div class="copybox"><input readonly value="${esc(link)}"><button class="btn small" id="cp">Copy</button></div></div>`;
+  $("#cp").onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Copied"); } catch (_) { $("#mLink input").select(); } };
+}
+async function loadMembers() {
+  let members;
+  try { ({ members } = await api("members")); } catch (e) { $("#mList").innerHTML = `<div class="empty-state">${esc(e.message)}</div>`; return; }
+  $("#mList").innerHTML = members.map((m) => `<div class="item" style="align-items:flex-start"><div class="grow">
+      <div>${esc(m.name)} <span class="faint">${m.role === "owner" ? "· owner" : ""}</span></div>
+      <div class="faint">${m.active ? esc(m.email || "") : m.invite_expires_at && new Date(m.invite_expires_at) > new Date() ? "Invite sent, not joined yet" : "Invite expired"}</div>
+      ${m.role === "owner" ? '<div class="faint">Sees every page</div>' : `<div class="chips">${state.pages.map((pg) => `<label class="chip"><input type="checkbox" data-m="${m.id}" data-p="${pg.id}" ${m.pages.includes(pg.id) ? "checked" : ""}>@${esc(pg.username || pg.label)}</label>`).join("") || '<span class="faint">No pages to share yet</span>'}</div>`}
+    </div>${m.role === "owner" ? "" : `<div style="display:flex;gap:6px">${m.active ? "" : `<button class="btn small" data-inv="${m.id}" data-n="${esc(m.name)}">New link</button>`}<button class="btn small danger" data-rm="${m.id}" data-n="${esc(m.name)}">Remove</button></div>`}</div>`).join("");
+  $("#mList").querySelectorAll("input[data-m]").forEach((c) => (c.onchange = async () => {
+    try { await api(`members/${c.dataset.m}/pages`, { method: "POST", body: { account_id: c.dataset.p, on: c.checked } }); toast(c.checked ? "Access given" : "Access removed"); }
+    catch (e) { c.checked = !c.checked; toast(e.message); }
+  }));
+  $("#mList").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.n}? Their login stops working. Pages they connected stay.`)) return;
+    try { await api(`members/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed"); loadMembers(); } catch (e) { toast(e.message); }
+  }));
+  $("#mList").querySelectorAll("[data-inv]").forEach((b) => (b.onclick = async () => {
+    try { const r = await api(`members/${b.dataset.inv}/invite`, { method: "POST", body: {} }); showLink(r.code, b.dataset.n); loadMembers(); } catch (e) { toast(e.message); }
+  }));
+}
+
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") showAuth(); });
+boot();
+</script>
+</body>
+</html>
